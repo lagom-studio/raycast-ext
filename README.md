@@ -27,11 +27,12 @@ owner's dotfiles, not this repo) and the `lid-sleep` sudoers rule.
 
 Each extension ships a prebuilt helper in its `assets/` folder. The committed
 binaries are arm64 builds of the source in each extension's `helper/` folder,
-so you can rebuild one and compare. Building needs macOS and the Xcode
-command line tools (`xcode-select --install`), which provide `swiftc` and
-`clang`. The author builds on macOS 26; the helpers' glass UI has a fallback
-for earlier releases. Run `npm install` at the repo root first, then run the
-script from the extension's folder.
+so you can rebuild one and compare. Building Knobs needs macOS and the Xcode
+command line tools (`xcode-select --install`) for `clang`. Building Focus and
+Notes needs Xcode 26 or its command line tools, because they compile against
+the macOS 26 SDK (`NSGlassEffectView`); an older SDK fails to compile them even
+though the helpers fall back to a blur on older macOS at run time. Run `npm install` at the repo root first, then run the script
+from the extension's folder.
 
 | Extension | Source | Command | Output |
 |---|---|---|---|
