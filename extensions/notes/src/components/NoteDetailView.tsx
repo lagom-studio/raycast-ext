@@ -12,14 +12,13 @@ import {
   useNavigation,
 } from "@raycast/api";
 import { useCallback, useEffect, useState } from "react";
-import { moveToTrash } from "../lib/fs";
-import {
-  NoteFile,
-  duplicateNoteFile,
-  getNoteByPath,
-  retireNoteId,
-} from "../lib/notes";
+import { NoteFile, duplicateNoteFile, getNoteByPath } from "../lib/notes";
 import { removePin } from "../lib/pins";
+import {
+  archiveNote,
+  moveNoteToTrash,
+  TRASH_RETENTION_DAYS,
+} from "../lib/trashArchive";
 import { AppendTextForm, NoteEditForm } from "./NoteEditorForm";
 
 type NoteDetailViewProps = {
@@ -105,10 +104,10 @@ export function NoteDetailView({
     }
 
     const confirmed = await confirmAlert({
-      title: "Move note to Trash?",
-      message: note.filename,
+      title: "Delete note?",
+      message: `It stays in Recently Deleted for ${TRASH_RETENTION_DAYS} days.`,
       primaryAction: {
-        title: "Move to Trash",
+        title: "Delete",
         style: Alert.ActionStyle.Destructive,
       },
     });
@@ -118,20 +117,38 @@ export function NoteDetailView({
     }
 
     try {
-      await moveToTrash(note.path);
-      // Its id is never handed to another note (old links and pins).
-      await retireNoteId(note.path).catch(() => undefined);
+      await moveNoteToTrash(note.path);
       await removePin(note.path);
       onNoteDeleted?.(note.path);
       await showToast({
         style: Toast.Style.Success,
-        title: "Note moved to Trash",
+        title: "Note moved to Recently Deleted",
       });
       pop();
     } catch (error) {
       await showToast({
         style: Toast.Style.Failure,
         title: "Failed to delete note",
+        message: error instanceof Error ? error.message : "Unknown error",
+      });
+    }
+  }
+
+  async function handleArchive() {
+    if (!note) {
+      return;
+    }
+
+    try {
+      await archiveNote(note.path);
+      await removePin(note.path);
+      onNoteDeleted?.(note.path);
+      await showToast({ style: Toast.Style.Success, title: "Note archived" });
+      pop();
+    } catch (error) {
+      await showToast({
+        style: Toast.Style.Failure,
+        title: "Failed to archive note",
         message: error instanceof Error ? error.message : "Unknown error",
       });
     }
@@ -226,9 +243,15 @@ export function NoteDetailView({
               onAction={handleDuplicate}
             />
             <Action
+              title="Archive Note"
+              icon={Icon.Tray}
+              shortcut={{ modifiers: ["ctrl"], key: "x" }}
+              onAction={handleArchive}
+            />
+            <Action
               title="Delete Note"
               icon={Icon.Trash}
-              shortcut={{ modifiers: ["ctrl"], key: "x" }}
+              shortcut={{ modifiers: ["ctrl", "shift"], key: "x" }}
               style={Action.Style.Destructive}
               onAction={handleDelete}
             />

@@ -28,6 +28,17 @@ import {
   togglePin,
 } from "../src/lib/pins";
 import {
+  archiveNote,
+  listArchive,
+  listTrash,
+  moveNoteToTrash,
+  parseTrashFilename,
+  purgeExpiredTrash,
+  restoreNote,
+  trashDaysLeft,
+  trashFilename,
+} from "../src/lib/trashArchive";
+import {
   appendTaskToDaily,
   formatTaskLine,
   listTasks,
@@ -509,6 +520,92 @@ const cases: Case[] = [
       assert.equal((await getPinnedPaths()).size, 0);
       assert.equal(await togglePin("/a.md"), true);
       assert.equal(await togglePin("/a.md"), false);
+    },
+  ],
+  [
+    "trash names match the shared fixture",
+    async () => {
+      const fixture: {
+        name: string;
+        parsed: { deletedAtMs: number; original: string } | null;
+      }[] = JSON.parse(
+        readFileSync(path.join(__dirname, "../test/trash-names.json"), "utf8"),
+      );
+      for (const c of fixture) {
+        assert.deepEqual(parseTrashFilename(c.name), c.parsed, c.name);
+        if (c.parsed) {
+          assert.equal(
+            trashFilename(c.parsed.original, c.parsed.deletedAtMs),
+            c.name,
+          );
+        }
+      }
+    },
+  ],
+  [
+    "a deleted note waits 30 days in .trash, then leaves",
+    async () => {
+      const dir = freshDir();
+      const note = path.join(dir, "2026-10-01 0900 ab12 - plan.md");
+      writeFileSync(note, "# Plan\n");
+      const deletedAt = 1765617060000;
+      const trashed = await moveNoteToTrash(note, deletedAt);
+      assert.equal(
+        trashed,
+        path.join(dir, ".trash", "1765617060000 2026-10-01 0900 ab12 - plan.md"),
+      );
+      assert.deepEqual(
+        readdirSync(dir).filter((n) => n.endsWith(".md")),
+        [],
+      );
+      assert.ok((await readNoteLog(dir))?.retiredIDs?.includes("ab12"));
+      const [listed] = await listTrash(dir);
+      assert.equal(listed.title, "Plan");
+      assert.equal(listed.filename, "2026-10-01 0900 ab12 - plan.md");
+      assert.equal(listed.deletedAtMs, deletedAt);
+      const day = 24 * 60 * 60 * 1000;
+      assert.equal(trashDaysLeft(deletedAt, deletedAt), 30);
+      assert.equal(trashDaysLeft(deletedAt, deletedAt + 29.5 * day), 1);
+      assert.equal(trashDaysLeft(deletedAt, deletedAt + 31 * day), 0);
+      writeFileSync(path.join(dir, ".trash", "by hand.md"), "x");
+      assert.equal(await purgeExpiredTrash(dir, deletedAt + 29 * day), 0);
+      // The stub's trash() does nothing; the count says what it was given.
+      assert.equal(await purgeExpiredTrash(dir, deletedAt + 30 * day), 1);
+    },
+  ],
+  [
+    "restore puts a deleted note back under its name, -2 if taken",
+    async () => {
+      const dir = freshDir();
+      const daily = path.join(dir, "2026-10-01.md");
+      writeFileSync(daily, "first\n");
+      const trashed = await moveNoteToTrash(daily, 1765617060000);
+      writeFileSync(daily, "recreated\n");
+      const restored = await restoreNote(trashed, dir);
+      assert.equal(restored, path.join(dir, "2026-10-01-2.md"));
+      assert.equal(readFileSync(restored, "utf8"), "first\n");
+      assert.deepEqual(await listTrash(dir), []);
+    },
+  ],
+  [
+    "archive moves a note out of the list and unarchive brings it back",
+    async () => {
+      const dir = freshDir();
+      const note = path.join(dir, "groceries.md");
+      writeFileSync(note, "milk\n");
+      const archived = await archiveNote(note);
+      assert.equal(archived, path.join(dir, "archive", "groceries.md"));
+      assert.deepEqual(
+        (await listArchive(dir)).map((n) => n.title),
+        ["milk"],
+      );
+      assert.deepEqual(
+        readdirSync(dir).filter((n) => n.endsWith(".md")),
+        [],
+      );
+      const back = await restoreNote(archived, dir);
+      assert.equal(back, note);
+      assert.deepEqual(await listArchive(dir), []);
     },
   ],
 ];

@@ -333,7 +333,10 @@ final class PanelController: NSObject, NSApplicationDelegate, NSTextViewDelegate
     PaletteAction(title: "Find in Note", keys: "⌘F", symbol: "magnifyingglass", command: "find"),
     PaletteAction(title: "Copy Note", keys: "⇧⌘C", symbol: "doc.on.clipboard", command: "copy"),
     PaletteAction(title: "Reveal in Finder", keys: "", symbol: "folder", command: "reveal"),
-    PaletteAction(title: "Delete Note", keys: "⌃X", symbol: "trash", command: "delete"),
+    PaletteAction(title: "Archive Note", keys: "⌃X", symbol: "archivebox", command: "archive"),
+    PaletteAction(title: "Delete Note", keys: "", symbol: "trash", command: "delete"),
+    PaletteAction(title: "Archived Notes", keys: "", symbol: "archivebox.circle", command: "archived"),
+    PaletteAction(title: "Recently Deleted", keys: "", symbol: "trash.circle", command: "deleted"),
     PaletteAction(title: "Hide Window", keys: "⎋", symbol: "eye.slash", command: "hide"),
     PaletteAction(title: "Zoom In", keys: "⌘+", symbol: "plus.magnifyingglass", command: "zoom-in"),
     PaletteAction(title: "Zoom Out", keys: "⌘-", symbol: "minus.magnifyingglass", command: "zoom-out"),
@@ -407,7 +410,15 @@ final class PanelController: NSObject, NSApplicationDelegate, NSTextViewDelegate
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
       }
     case "delete":
-      deleteNote()
+      removeNote(archive: false)
+    case "archive":
+      removeNote(archive: true)
+    case "archived":
+      hide()
+      NSWorkspace.shared.open(URL(string: "raycast://extensions/c-wenlong/notes/archivedNotes")!)
+    case "deleted":
+      hide()
+      NSWorkspace.shared.open(URL(string: "raycast://extensions/c-wenlong/notes/recentlyDeleted")!)
     case "zoom-in":
       zoomIn(nil)
     case "zoom-out":
@@ -706,12 +717,22 @@ final class PanelController: NSObject, NSApplicationDelegate, NSTextViewDelegate
   /// the open note selected even if it moved.
   private func refreshList() {
     migrateNamesIfNeeded()
+    purgeTrashIfDue()
     notes = listNotes()
     if let current = currentPath, !notes.contains(where: { $0.path == current }) {
       currentPath = nil
       loadedText = ""
     }
     updateTitle()
+  }
+
+  private var lastTrashPurge: Date?
+
+  /// At most hourly: trashed notes past 30 days move to the macOS Trash.
+  private func purgeTrashIfDue() {
+    if let last = lastTrashPurge, Date().timeIntervalSince(last) < 3600 { return }
+    lastTrashPurge = Date()
+    TrashArchive.purgeExpired(in: notesDir, fm: diskFiles)
   }
 
   private var currentIndex: Int? {
@@ -776,21 +797,25 @@ final class PanelController: NSObject, NSApplicationDelegate, NSTextViewDelegate
     load(copyPath)
   }
 
-  /// Moves the open note to the Trash (no confirmation: the Trash keeps
-  /// it), then shows the newest remaining note.
-  private func deleteNote() {
+  /// Moves the open note to the notes folder's `.trash` (kept 30 days,
+  /// restored from Recently Deleted) or to its `archive`, with no
+  /// confirmation, then shows the newest remaining note.
+  private func removeNote(archive: Bool) {
     guard let path = currentPath else { return }
     saveNow()
     watcher?.cancel()
     watcher = nil
     do {
-      try diskFiles.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: nil)
+      if archive {
+        try TrashArchive.archive(path, fm: diskFiles)
+      } else {
+        try TrashArchive.trash(path, fm: diskFiles)
+      }
     } catch {
       NSSound.beep()
       watch(path)
       return
     }
-    NoteNames.retireID(of: (path as NSString).lastPathComponent, in: (path as NSString).deletingLastPathComponent)
     currentPath = nil
     loadedText = ""
     refreshList()

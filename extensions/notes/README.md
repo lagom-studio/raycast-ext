@@ -8,9 +8,16 @@ Local markdown notes and tasks in Raycast, with no note limit. Forked from
 
 - **Toggle Notes Window**: the floating editor below; where writing happens.
 - **Browse Notes**: search titles and contents, pinned section on top, open task
-  count per note. `⌘⇧P` pin, `⌘E` edit, `⌘O` open with another app, `⌃X` trash.
+  count per note. `⌘⇧P` pin, `⌘E` edit, `⌘O` open with another app, `⌃X`
+  archive, `⌃⇧X` delete.
   Its action panel also has New Note, Quick Capture (append to today's note,
   add a task, create or append to a note) and Open Today's Note.
+- **Archived Notes**: notes you archived, with a preview. Enter unarchives,
+  `⌃⇧X` deletes.
+- **Recently Deleted**: deleted notes, kept for 30 days in the notes folder's
+  hidden `.trash`, then moved to the macOS Trash. Each shows the days left.
+  Enter restores it under its old name (`-2` on the end if that name is taken
+  again); `⌃X` sends it to the macOS Trash now.
 - **Tasks**: every `- [ ]` line across all notes, grouped by note. Enter toggles
   done, `⌘O` opens the note, `⌘N` adds a task to today's note. Filter open,
   done or all from the dropdown.
@@ -55,7 +62,8 @@ Inside the window:
 | `⌘↩` | toggle the task on the current line, or click the `[ ]` box |
 | `⌘F` | find in note |
 | `⇧⌘C` | copy the note's markdown |
-| `⌃X` | move the note to the Trash (no confirmation; restore it from the Trash) |
+| `⌃X` | archive the note (no confirmation; it moves to `archive/` in the notes folder, unarchive it from Archived Notes) |
+| `⌘K` → Delete Note | delete the note (no confirmation; restore it from Recently Deleted for 30 days) |
 | `⌘P` | jump to Browse Notes in Raycast |
 | `⌘+` / `⌘-` / `⌘0` | zoom in, out, reset (remembered); the action menu scales with the note, and a green pill shows the percentage for one second |
 | Gear → Appearance | System (follows macOS), Light or Dark, for the window and its menus and popovers; remembered, the current option selected |
