@@ -169,3 +169,7 @@ against a stubbed `@raycast/api`, the pure editing rules in
 See the root `AGENTS.md` for how the window is verified live.
 
 Checkbox toggles, undo, and redo preserve the selection and reading position. Switching attachment mode keeps an open note open; a closed note stays closed. The compact Focus tab scrolls when the display is too short for its controls.
+
+## Building the native helper
+
+Source: `helper/*.swift`, plus `CountdownModel.swift`, `CountdownChrome.swift` and `Glass.swift` from `../focus/helper/`. From this folder, run `npm run build-helper` to write `assets/notes-panel`. It needs Xcode 26 or its command line tools, for the macOS 26 SDK (`swiftc`). The committed binary is an arm64 build of this source, so you can rebuild and compare.

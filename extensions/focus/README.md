@@ -164,3 +164,7 @@ npm run dev
   start if something already answers there, so it never shadows a running
   helper. Use it to drive the commands without Calendar access; stop the real
   helper first. The tests use it too.
+
+## Building the native helper
+
+Source: `helper/*.swift` and `helper/Info.plist`. From this folder, run `npm run build-helper` (`scripts/build-helper.sh`) to write `assets/focus-daemon`. It needs Xcode 26 or its command line tools, for the macOS 26 SDK (`swiftc`, `codesign`) and links EventKit. The committed binary is an arm64, ad hoc signed build of this source, so you can rebuild and compare (re-sign ad hoc as described in [HELPER.md](HELPER.md) if your keychain has a development identity).

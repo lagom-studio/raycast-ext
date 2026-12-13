@@ -16,8 +16,7 @@ export const MIN_ADHOC_MINUTES = 1;
 export const MAX_ADHOC_MINUTES = 1440;
 
 export type AdhocMinutes =
-  | { ok: true; minutes: number }
-  | { ok: false; error: string };
+  { ok: true; minutes: number } | { ok: false; error: string };
 
 // "Custom minutes" wins when filled; otherwise the preset dropdown.
 export function resolveAdhocMinutes(
