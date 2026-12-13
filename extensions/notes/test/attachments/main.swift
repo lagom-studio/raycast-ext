@@ -1410,7 +1410,10 @@ do {
     !FileManager.default.fileExists(atPath: copy) && currentPath() == alpha)
 
   controller.handle("delete")
-  check("the note went to the Trash", !FileManager.default.fileExists(atPath: alpha))
+  let trashed = ((try? FileManager.default.contentsOfDirectory(atPath: dir + "/.trash")) ?? [])
+  check("the note went to the notes folder's .trash, stamped",
+    !FileManager.default.fileExists(atPath: alpha) && trashed.count == 1
+      && TrashArchive.parseTrashFilename(trashed[0])?.original == "alpha.md", "\(trashed)")
   textView.undoManager?.undo()
   check("undo puts a trashed note back and reopens it",
     FileManager.default.fileExists(atPath: alpha) && currentPath() == alpha)
@@ -1421,6 +1424,20 @@ do {
   check("and undoing that brings it back once more",
     FileManager.default.fileExists(atPath: alpha) && currentPath() == alpha,
     "exists=\(FileManager.default.fileExists(atPath: alpha)) current=\(currentPath() ?? "nil")")
+
+  controller.handle("archive")
+  check("archive moves the note into archive/",
+    !FileManager.default.fileExists(atPath: alpha) && FileManager.default.fileExists(atPath: dir + "/archive/alpha.md"))
+  textView.undoManager?.undo()
+  check("undo brings an archived note back and reopens it",
+    FileManager.default.fileExists(atPath: alpha) && !FileManager.default.fileExists(atPath: dir + "/archive/alpha.md")
+      && currentPath() == alpha)
+  textView.undoManager?.undo()
+  check("undo of that restore archives it again, not deletes",
+    FileManager.default.fileExists(atPath: dir + "/archive/alpha.md"))
+  textView.undoManager?.undo()
+  check("and undoing that brings it back from the archive once more",
+    FileManager.default.fileExists(atPath: alpha) && currentPath() == alpha)
 
   controller.handle("open " + beta)
   try! "# Alpha\nchanged outside\n".write(toFile: alpha, atomically: true, encoding: .utf8)

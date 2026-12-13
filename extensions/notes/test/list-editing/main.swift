@@ -1337,5 +1337,55 @@ do {
   try? fm.removeItem(atPath: dir)
 }
 
+// MARK: - Trash and archive
+
+do {
+  struct Case: Decodable {
+    struct Parsed: Decodable, Equatable { let deletedAtMs: Int64; let original: String }
+    let name: String
+    let parsed: Parsed?
+  }
+  let cases = try! JSONDecoder().decode([Case].self, from: Data(contentsOf: URL(fileURLWithPath: "test/trash-names.json")))
+  for c in cases {
+    let got = TrashArchive.parseTrashFilename(c.name).map { Case.Parsed(deletedAtMs: $0.deletedAtMs, original: $0.original) }
+    check("trash name \(c.name) parses as the fixture says", got == c.parsed, "\(String(describing: got))")
+    if let parsed = c.parsed {
+      check("trash name \(c.name) round-trips", TrashArchive.trashFilename(parsed.original, deletedAtMs: parsed.deletedAtMs) == c.name)
+    }
+  }
+
+  let fm = FileManager.default
+  let dir = NSTemporaryDirectory() + "trash-tests-\(UUID().uuidString)"
+  try! fm.createDirectory(atPath: dir, withIntermediateDirectories: true)
+  let note = dir + "/2026-10-01 0900 ab12 - plan.md"
+  try! "# Plan\n".write(toFile: note, atomically: true, encoding: .utf8)
+  let deletedAt = Date(timeIntervalSince1970: 1_765_617_060)
+  let trashed = try! TrashArchive.trash(note, now: deletedAt)
+  check("a deleted note moves into .trash with its deletion time", trashed == dir + "/.trash/1765617060000 2026-10-01 0900 ab12 - plan.md"
+    && !fm.fileExists(atPath: note) && (try? String(contentsOfFile: trashed, encoding: .utf8)) == "# Plan\n", trashed)
+  check("a deleted note's id is retired", NoteNames.renameLog(in: dir)?.retiredIDs?.contains("ab12") == true)
+
+  try! "# Plan again\n".write(toFile: note, atomically: true, encoding: .utf8)
+  let again = try! TrashArchive.trash(note, now: deletedAt)
+  check("the same name deleted twice in one millisecond keeps both", again.hasSuffix("plan-2.md") && fm.fileExists(atPath: trashed), again)
+
+  // Tests delete outright, never touching the real macOS Trash.
+  let discard: (URL) throws -> Void = { try fm.removeItem(at: $0) }
+  check("a note is kept for 29 days", TrashArchive.purgeExpired(in: dir, now: deletedAt.addingTimeInterval(29 * 86400), discard: discard) == 0
+    && fm.fileExists(atPath: trashed))
+  try! "dropped".write(toFile: dir + "/.trash/by hand.md", atomically: true, encoding: .utf8)
+  let purged = TrashArchive.purgeExpired(in: dir, now: deletedAt.addingTimeInterval(30 * 86400), discard: discard)
+  check("after 30 days both stamped notes leave .trash", purged == 2 && !fm.fileExists(atPath: trashed) && !fm.fileExists(atPath: again), "\(purged)")
+  check("a file dropped into .trash by hand is never purged", fm.fileExists(atPath: dir + "/.trash/by hand.md"))
+
+  let other = dir + "/groceries.md"
+  try! "milk\n".write(toFile: other, atomically: true, encoding: .utf8)
+  let archived = try! TrashArchive.archive(other)
+  check("an archived note moves into archive under its own name", archived == dir + "/archive/groceries.md" && !fm.fileExists(atPath: other), archived)
+  try! "eggs\n".write(toFile: other, atomically: true, encoding: .utf8)
+  check("archiving a taken name adds -2", (try? TrashArchive.archive(other)) == dir + "/archive/groceries-2.md")
+  try? fm.removeItem(atPath: dir)
+}
+
 print("\(count - failures)/\(count) passed")
 exit(failures == 0 ? 0 : 1)

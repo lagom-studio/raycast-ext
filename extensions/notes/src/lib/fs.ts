@@ -1,4 +1,3 @@
-import { trash } from "@raycast/api";
 import { appendFile, mkdir, open, readFile, writeFile } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
@@ -50,14 +49,5 @@ export async function writeFileUtf8Exclusive(
     await handle.writeFile(content, { encoding: "utf8" });
   } finally {
     await handle.close();
-  }
-}
-
-export async function moveToTrash(filePath: string): Promise<void> {
-  try {
-    await trash(filePath);
-  } catch (error) {
-    const message = error instanceof Error ? error.message : "Unknown error";
-    throw new Error(`Failed to move note to Trash: ${message}`);
   }
 }
