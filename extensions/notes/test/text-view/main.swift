@@ -778,10 +778,12 @@ load("")
 typeKeys("[[")
 check("with no note source there is no note picker", !tv.notePickerIsOpen)
 
-// 16. a held ⌃X does not repeat the delete command
+// 16. ⌃X archives (never deletes), and a held ⌃X does not repeat it
 var deleteCommands = 0
+var archiveCommands = 0
 tv.onCommand = { command in
   if command == "delete" { deleteCommands += 1 }
+  if command == "archive" { archiveCommands += 1 }
   return true
 }
 let ctrlX = { (repeated: Bool) in
@@ -790,7 +792,8 @@ let ctrlX = { (repeated: Bool) in
 _ = tv.performKeyEquivalent(with: ctrlX(false))
 _ = tv.performKeyEquivalent(with: ctrlX(true))
 _ = tv.performKeyEquivalent(with: ctrlX(true))
-check("⌃X trashes once per press, not per key repeat", deleteCommands == 1, "\(deleteCommands)")
+check("⌃X archives once per press, not per key repeat", archiveCommands == 1, "\(archiveCommands)")
+check("⌃X never deletes", deleteCommands == 0, "\(deleteCommands)")
 tv.onCommand = nil
 
 // 17. the title is the first line, markdown stripped

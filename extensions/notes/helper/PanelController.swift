@@ -356,7 +356,10 @@ final class PanelController: NSObject, NSApplicationDelegate, NSTextViewDelegate
     PaletteAction(title: "Find in Note", keys: "⌘F", symbol: "magnifyingglass", command: "find"),
     PaletteAction(title: "Copy Note", keys: "⇧⌘C", symbol: "doc.on.clipboard", command: "copy"),
     PaletteAction(title: "Reveal in Finder", keys: "", symbol: "folder", command: "reveal"),
-    PaletteAction(title: "Delete Note", keys: "⌃X", symbol: "trash", command: "delete"),
+    PaletteAction(title: "Archive Note", keys: "⌃X", symbol: "archivebox", command: "archive"),
+    PaletteAction(title: "Delete Note", keys: "", symbol: "trash", command: "delete"),
+    PaletteAction(title: "Archived Notes", keys: "", symbol: "archivebox.circle", command: "archived"),
+    PaletteAction(title: "Recently Deleted", keys: "", symbol: "trash.circle", command: "deleted"),
     PaletteAction(title: "Hide Window", keys: "⎋", symbol: "eye.slash", command: "hide"),
     PaletteAction(title: "Zoom In", keys: "⌘+", symbol: "plus.magnifyingglass", command: "zoom-in"),
     PaletteAction(title: "Zoom Out", keys: "⌘-", symbol: "minus.magnifyingglass", command: "zoom-out"),
@@ -433,7 +436,15 @@ final class PanelController: NSObject, NSApplicationDelegate, NSTextViewDelegate
         NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: path)])
       }
     case "delete":
-      deleteNote()
+      removeNote(archive: false)
+    case "archive":
+      removeNote(archive: true)
+    case "archived":
+      hide()
+      NSWorkspace.shared.open(URL(string: "raycast://extensions/c-wenlong/notes/archivedNotes")!)
+    case "deleted":
+      hide()
+      NSWorkspace.shared.open(URL(string: "raycast://extensions/c-wenlong/notes/recentlyDeleted")!)
     case "zoom-in":
       zoomIn(nil)
     case "zoom-out":
@@ -733,6 +744,7 @@ final class PanelController: NSObject, NSApplicationDelegate, NSTextViewDelegate
   /// the open note selected even if it moved.
   private func refreshList() {
     migrateNamesIfNeeded()
+    purgeTrashIfDue()
     notes = listNotes()
     // A scratch pad is never in the list; it stays the open note until
     // its file is actually gone.
@@ -743,6 +755,15 @@ final class PanelController: NSObject, NSApplicationDelegate, NSTextViewDelegate
       loadedText = ""
     }
     updateTitle()
+  }
+
+  private var lastTrashPurge: Date?
+
+  /// At most hourly: trashed notes past 30 days move to the macOS Trash.
+  private func purgeTrashIfDue() {
+    if let last = lastTrashPurge, Date().timeIntervalSince(last) < 3600 { return }
+    lastTrashPurge = Date()
+    TrashArchive.purgeExpired(in: notesDir, fm: diskFiles)
   }
 
   private var currentIndex: Int? {
@@ -809,36 +830,35 @@ final class PanelController: NSObject, NSApplicationDelegate, NSTextViewDelegate
     registerFileUndo("Duplicate Note") { me in me.discardCreatedNote(at: copyPath, id: id, action: "Duplicate Note", returningTo: path) }
   }
 
-  /// Moves the open note to the Trash (no confirmation: the Trash keeps
-  /// it), then shows the newest remaining note. ⌘Z puts it back.
-  private func deleteNote() {
+  /// Moves the open note to the notes folder's `.trash` (kept 30 days,
+  /// restored from Recently Deleted) or to its `archive`, with no
+  /// confirmation, then shows the newest remaining note. ⌘Z puts it back.
+  private func removeNote(archive: Bool) {
     guard let path = currentPath else { return }
     saveNow()
     watcher?.cancel()
     watcher = nil
-    var trashedURL: NSURL?
+    let moved: String
     do {
-      try diskFiles.trashItem(at: URL(fileURLWithPath: path), resultingItemURL: &trashedURL)
+      moved = archive ? try TrashArchive.archive(path, fm: diskFiles) : try TrashArchive.trash(path, fm: diskFiles)
     } catch {
       NSSound.beep()
       watch(path)
       return
     }
-    NoteNames.retireID(of: (path as NSString).lastPathComponent, in: (path as NSString).deletingLastPathComponent)
     currentPath = nil
     loadedText = ""
     refreshList()
     if let first = notes.first { load(first.path) } else { newNote() }
-    if let trashed = trashedURL as URL? {
-      registerFileUndo("Trash Note") { me in me.restoreNote(from: trashed, to: path) }
-    }
+    let action = archive ? "Archive Note" : "Delete Note"
+    registerFileUndo(action) { me in me.restoreNote(from: URL(fileURLWithPath: moved), to: path, archive: archive) }
   }
 
-  /// Undo of a trash: moves the note back to its old path — when the
+  /// Undo of an archive or delete: moves the note back to its old path — when the
   /// name was taken since, what sits there is left alone and just opens —
   /// and shows it again, its own undo stack intact. Its id stays retired:
   /// the log is append-only and the worst case is the id is never reused.
-  private func restoreNote(from trashed: URL, to path: String) {
+  private func restoreNote(from trashed: URL, to path: String, archive: Bool) {
     saveNow()
     guard !diskFiles.fileExists(atPath: path) else {
       refreshList()
@@ -855,9 +875,10 @@ final class PanelController: NSObject, NSApplicationDelegate, NSTextViewDelegate
     refreshList()
     open(path)
     show()
-    // ⌘Z on the restored note re-trashes it, which leaves a restore step
-    // on the next note's stack in turn: the action undoes both ways.
-    registerFileUndo("Trash Note") { me in me.deleteNote() }
+    // ⌘Z on the restored note archives or deletes it again, which leaves
+    // a restore step on the next note's stack in turn: the action undoes
+    // both ways.
+    registerFileUndo(archive ? "Archive Note" : "Delete Note") { me in me.removeNote(archive: archive) }
   }
 
   /// A fresh pad for text transfers and markdown previews: a hidden

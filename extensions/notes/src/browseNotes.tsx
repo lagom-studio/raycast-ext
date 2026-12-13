@@ -24,13 +24,12 @@ import { NoteEditFormFromPath } from "./components/NoteEditorForm";
 import { NoteDetailView } from "./components/NoteDetailView";
 import { QuickCaptureForm } from "./components/QuickCaptureForm";
 import { getNotesDirectory } from "./lib/config";
-import { moveToTrash, readFileUtf8 } from "./lib/fs";
+import { readFileUtf8 } from "./lib/fs";
 import {
   NoteFile,
   createDailyIfMissing,
   duplicateNoteFile,
   listMarkdownFiles,
-  retireNoteId,
 } from "./lib/notes";
 import { launchPanel } from "./lib/panel";
 import {
@@ -39,6 +38,12 @@ import {
   removePin,
   togglePin,
 } from "./lib/pins";
+import {
+  archiveNote,
+  moveNoteToTrash,
+  purgeExpiredTrash,
+  TRASH_RETENTION_DAYS,
+} from "./lib/trashArchive";
 
 function countOpenTasks(content: string): number {
   return (content.match(/^\s*[-*+]\s+\[ \]\s+/gm) ?? []).length;
@@ -57,6 +62,8 @@ export default function BrowseNotesCommand() {
     try {
       setIsLoading(true);
       const notesDir = getNotesDirectory();
+      // Notes deleted over 30 days ago move on to the macOS Trash.
+      purgeExpiredTrash(notesDir).catch(() => undefined);
       let skippedFiles = 0;
       // Full contents are read so search can match note bodies too.
       const files = await listMarkdownFiles(notesDir, () => {
@@ -142,22 +149,36 @@ export default function BrowseNotesCommand() {
     }
   }
 
-  // No confirmation: the note goes to the Trash, where it can be restored.
+  // No confirmation: the note waits in Recently Deleted for 30 days.
   async function handleDelete(note: NoteFile) {
     try {
-      await moveToTrash(note.path);
-      // Its id is never handed to another note (old links and pins).
-      await retireNoteId(note.path).catch(() => undefined);
+      await moveNoteToTrash(note.path);
       await removePin(note.path);
       await reloadNotes();
       await showToast({
         style: Toast.Style.Success,
-        title: "Note moved to Trash",
+        title: "Note moved to Recently Deleted",
+        message: `Kept for ${TRASH_RETENTION_DAYS} days`,
       });
     } catch (error) {
       await showToast({
         style: Toast.Style.Failure,
         title: "Failed to delete note",
+        message: error instanceof Error ? error.message : "Unknown error",
+      });
+    }
+  }
+
+  async function handleArchive(note: NoteFile) {
+    try {
+      await archiveNote(note.path);
+      await removePin(note.path);
+      await reloadNotes();
+      await showToast({ style: Toast.Style.Success, title: "Note archived" });
+    } catch (error) {
+      await showToast({
+        style: Toast.Style.Failure,
+        title: "Failed to archive note",
         message: error instanceof Error ? error.message : "Unknown error",
       });
     }
@@ -311,10 +332,16 @@ export default function BrowseNotesCommand() {
                 onAction={() => showInFinder(note.path)}
               />
               <Action
+                title="Archive Note"
+                icon={Icon.Tray}
+                shortcut={{ modifiers: ["ctrl"], key: "x" }}
+                onAction={() => handleArchive(note)}
+              />
+              <Action
                 title="Delete Note"
                 icon={Icon.Trash}
                 style={Action.Style.Destructive}
-                shortcut={{ modifiers: ["ctrl"], key: "x" }}
+                shortcut={{ modifiers: ["ctrl", "shift"], key: "x" }}
                 onAction={() => handleDelete(note)}
               />
             </ActionPanel.Section>

@@ -708,9 +708,9 @@ final class NoteTextView: NSTextView {
     }
     if flags == .control, key == "x" {
       // A held key repeats; without a confirmation each repeat would
-      // trash the next note, so only the first press counts.
+      // archive the next note, so only the first press counts.
       if event.isARepeat { return true }
-      return onCommand?("delete") == true
+      return onCommand?("archive") == true
     }
     if flags == [.command, .shift], key == "z" {
       undoManager?.redo()
