@@ -45,3 +45,7 @@ of the same name.
 `npm run dev`, `npm run build` and `npm run lint`. There are no tests; check
 the filter in System Settings > Accessibility > Display, `pmset -g | grep
 SleepDisabled` and `pgrep caffeinate` after a change.
+
+## Building the native helper
+
+Source: `helper/colorfilter.c`. From this folder, run `npm run build-helper` (`clang -O2`) to write `assets/colorfilter`. It needs macOS with the Xcode command line tools (`clang`). The committed binary is an arm64 build of this source, so you can rebuild and compare.

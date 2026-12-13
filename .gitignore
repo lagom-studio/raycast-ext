@@ -19,3 +19,11 @@ compiled_raycast_rust
 
 # ray build output
 dist/
+
+# secrets and local data baseline
+.env*
+*.db
+*.sqlite*
+secrets/
+*.key
+data/

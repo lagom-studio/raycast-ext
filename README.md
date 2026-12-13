@@ -23,6 +23,27 @@ Focus and Notes start their helpers themselves; Knobs' lid and caffeinate
 commands need the `lid` and `caff` scripts in `~/.local/bin` (provided by the
 owner's dotfiles, not this repo) and the `lid-sleep` sudoers rule.
 
+## Building the native helpers
+
+Each extension ships a prebuilt helper in its `assets/` folder. The committed
+binaries are arm64 builds of the source in each extension's `helper/` folder,
+so you can rebuild one and compare. Building needs macOS and the Xcode
+command line tools (`xcode-select --install`), which provide `swiftc` and
+`clang`. The author builds on macOS 26; the helpers' glass UI has a fallback
+for earlier releases. Run `npm install` at the repo root first, then run the
+script from the extension's folder.
+
+| Extension | Source | Command | Output |
+|---|---|---|---|
+| Notes | `extensions/notes/helper/*.swift` (plus three shared files from `extensions/focus/helper/`) | `npm run build-helper` in `extensions/notes` (`swiftc -O -swift-version 5`) | `extensions/notes/assets/notes-panel` |
+| Focus | `extensions/focus/helper/*.swift` and `helper/Info.plist` | `npm run build-helper` in `extensions/focus` (`scripts/build-helper.sh`: `swiftc` with EventKit, then `codesign`) | `extensions/focus/assets/focus-daemon` |
+| Knobs | `extensions/knobs/helper/colorfilter.c` | `npm run build-helper` in `extensions/knobs` (`clang -O2`) | `extensions/knobs/assets/colorfilter` |
+
+Focus signs with an Apple Development identity when your keychain has one
+(`FOCUS_SIGN_IDENTITY` overrides) and ad hoc otherwise. The committed binary
+is ad hoc signed, so a local build only matches it byte for byte after
+`codesign -f -s - --identifier com.c-wenlong.focus-daemon extensions/focus/assets/focus-daemon`.
+
 ## Data
 
 By default the notes live in `notes/` and Focus's sqlite database, config
